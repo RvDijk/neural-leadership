@@ -5,7 +5,7 @@ Field notes on applied AI, systems, and decision-making in engineering teams.
 
 About
 -----
-This repository contains a short, scroll-driven interactive story and a collection of small essays and visualizations exploring how choices, timing, and system structure change the "weights" inside organizations. The content is practical and observational — designed as working notes rather than formal research or product docs.
+This repository contains a scroll-driven story about how a group becomes able—or unable—to act on a concern. Six scenes follow fourteen people in two teams through evidence convergence, who speaks first, a pile-on without dissent, silence and mood spreading to bystanders, and five leader moves (wait, repair, separate, redistribute, bridge) compared side by side—including what happens when someone is away. A deterministic toy model powers the shared map and interactions; its numbers are illustrative, not measurements or predictions.
 
 Goals
 -----
@@ -15,15 +15,21 @@ Goals
 
 Graph thinking
 --------------
-I frame leadership as graph thinking: nodes (decisions, people, systems) and edges (influence, dependency, delay). The goal is to make tradeoffs visible and improve how signals flow through organizations.
+The story borrows neural accumulation, thresholds, inhibition, and learning. People are nodes; signed, directed edges represent how an outward response supports or suppresses another response in one particular task—not trust scores. Activation runs synchronously through actual edges, with fading input and reset after a response. Learning is a separate change to the conditions of the next run. Each comparison holds evidence fixed where possible; the ending explores relational repair, not team reorganisation.
 
 View locally
 ------------
-Open `story/index.html` in your browser, or serve the folder with a simple static server:
+Serve the repository with a simple static server:
 
 ```bash
 python3 -m http.server 8000
 # then open http://localhost:8000/story/
+```
+
+Run the model tests with Node.js:
+
+```bash
+node --test story/model.test.js
 ```
 
 License
@@ -36,5 +42,6 @@ Ruben van Dijk — https://www.linkedin.com/in/r-van-dijk-ai/
 
 Notes
 -----
-- Analytics: the site uses a lightweight local `eventLayer` and does not include external trackers by default.
+- Analytics: the site uses a lightweight local `eventLayer` and GoatCounter.
+- The story's numerical dynamics are explicit toy-model assumptions, not empirical findings.
 - Tone: content is written as first-person field notes focused on systems, execution, and decision tradeoffs.

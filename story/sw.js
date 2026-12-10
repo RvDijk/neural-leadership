@@ -1,11 +1,17 @@
 // Bump version on deploy to invalidate old caches
-const CACHE = 'you-are-a-weight-v2';
+const CACHE = 'you-are-a-weight-v11';
 const CORE = [
   './',
   './index.html',
   './style.css',
+  './sequence.css',
   './story.js',
-  './attractor.js',
+  './model.js',
+  './lib.js',
+  './scenes/graph.js',
+  './scenes/minimap.js',
+  './scenes/story-views.js',
+  './scenes/sketch.js',
   './emergence-worklet.js',
   './banner.png',
   './banner.svg',
