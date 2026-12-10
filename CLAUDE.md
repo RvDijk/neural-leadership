@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-A static, no-build scroll-driven interactive story (`story/index.html`) deploying to GitHub Pages from the `story/` directory. There is no package.json, no bundler, and no test suite — all JavaScript uses native ES modules loaded directly by the browser.
+A static, no-build scroll-driven interactive story (`story/index.html`) deploying to GitHub Pages from the `story/` directory. There is no package.json or bundler; browser JavaScript uses native ES modules. The pure network model has a Node test suite.
 
 ## Running locally
 
@@ -25,36 +25,43 @@ All source lives in `story/`:
 
 | File | Role |
 |------|------|
-| `index.html` | Single-page structure with all 21 acts + final act as `<section>` elements |
-| `story.js` | Thin boot module — wires citations, TOC, static-DOM handlers (Acts IV, VIII), service worker, analytics; dynamically imports per-scene modules from `./scenes/` |
+| `index.html` | Six scenes across three movements (Activation, Contagion, Rewiring) and a final sketch |
+| `story.js` | Boot module — wires citations, TOC, service worker, analytics, shared model, and scene modules |
 | `lib.js` | Shared helpers exported as ESM: `el`, `clamp`, `rng`, `onceVisible`, `lazyBuild`, `SVG` |
-| `scenes/*.js` | One ESM module per interactive scene (`stdp`, `summation`, `cascade`, `mirror-neurons`, `refractory`, `cut-vertex`, `empower`, `futures`, `mirror`, `weakties`, `pref-attach`, `node-health`, `sketch`). Each default-exports a `buildX()` function. |
-| `attractor.js` | Three.js double-well potential scene for Act XI; lazy-imported via dynamic `import()` only when the section scrolls into view |
+| `model.js` | Pure, deterministic 14-person, two-team model: canonical snapshots, signed task-specific activation, mood contagion, friction, vicarious learning, leader moves (`MOVES`, `simulateMove`), and toy metrics (`capacity`, `climate`, `resilience`) |
+| `model.test.js` | Node built-in tests for model invariants; run with `node --test story/model.test.js` |
+| `scenes/graph.js` | Shared SVG renderer: two-team layout, signed edges, friction, mood fill, silence and absence states |
+| `scenes/minimap.js` | Persistent team map; follows the story `MOMENTS` and shows interactive frames and selected futures |
+| `scenes/story-views.js` | Scene views (`convergence`, `firstvoice`, `pileon`, `silence`, `fork`, `dropout`) built from copies of model snapshots |
+| `scenes/sketch.js` | Small, freeform network sketch for the closing note |
+| `attractor.js` | Retained legacy Three.js landscape; not loaded by the current story |
 | `sw.js` | Service worker; caches core static assets for offline + fast repeat-visit |
 | `emergence-worklet.js` | CSS Houdini paint worklet registered conditionally |
-| `style.css` | All styling |
+| `style.css`, `sequence.css` | Shared visual system and the restructured story/map styles |
 | `banner.png` | OG image (rendered from `banner.svg`) |
 | `banner.svg` | Source SVG for `banner.png` |
 
 ### Key patterns
 
-**Lazy loading**: `attractor.js` (Three.js, loaded from `esm.sh` CDN) is dynamically imported only when Act XI enters the viewport. All other dynamic scene builds are split into separate ESM modules under `scenes/` and are also gated behind `IntersectionObserver` via the `lazyBuild()` helper in `lib.js`, so heavy DOM construction (and the module download itself) only happens as scenes approach the viewport (800px rootMargin). Initial parse cost is `story.js` (~300 lines) + `lib.js` (~30 lines).
+**Model isolation**: each story scene starts from `model.at(moment)`. Interactive changes use a copied snapshot, so exploration cannot alter the canonical story or another scene. `runActivation()` returns independent frames and never changes the supplied snapshot. Learning changes thresholds and task-specific influences separately from activation.
 
-**Scene activation**: every interactive scene uses `IntersectionObserver` to trigger animations on scroll-into-view; most fire only once (`obs.unobserve` after first trigger).
+**Scene activation**: lightweight SVG story views are built after boot. Activation playback has a manual step scrubber; reduced-motion users get the final frame and can inspect earlier steps manually. The final sketch is lazy-built with `lazyBuild()`.
 
-**Analytics**: a lightweight `window.eventLayer` (local-only, no external tracker) collects page_view, scroll_depth, and interaction events. No Plausible or GA.
+**Map visibility**: the optional persistent map starts collapsed on all screen sizes so it cannot cover the main scene controls.
 
-**View Transitions API**: used in Act XIV (Sarah's three futures) for smooth SVG network morphing; falls back gracefully when unavailable.
+**Timeline**: fourteen people in two teams (Platform, led by Sarah; Payments, led by Amara) follow an illustrative sequence: Thursday concern, dismissal, week-2 pile-on, week-6 silence. From week 6, five leader moves (wait, repair, separate, redistribute, bridge) are simulated side by side for 26 weeks. Edge weights are signed task-specific influences, not relationship or trust scores. A lit node means an outward response, not agreement or wellbeing. Numerical thresholds, time steps, and learning rates are toy assumptions, not measurements or predictions.
+
+**Analytics**: `window.eventLayer` records page_view, scroll_depth, and outbound-link events locally; GoatCounter is included for site counts.
 
 ### SVG construction convention
 
-All SVGs are built programmatically in `story.js` using the `el(tag, attrs, parent)` helper (creates SVG namespace elements). Static SVGs (Acts I, IV, XVI, XVII, XVIII) are authored directly in `index.html`.
+Network SVGs are drawn by `renderGraph()` in `scenes/graph.js`, used by both `scenes/story-views.js` and `scenes/minimap.js`.
 
 ## Content structure
 
-21 acts + a Final "Field notes" act. Each act is `<section class="scene scene--<name>" id="act-N">` with two children: `.scene__copy` (text) and `.scene__stage` (visualization). Acts are linked from a floating `<nav class="toc">`.
+The sequence has six scenes and final field notes. Each story scene is a `<section class="scene" id="act-N" data-time="...">` with `.scene__copy` and `.scene__stage`. The section's `data-time` (a `MOMENTS` key: `thursday`, `dismissal`, `week2`, `week6`) selects its place in the story map; the stage's `data-time` selects the starting snapshot for its independent comparison. Scenes are linked from a floating `<nav class="toc">`.
 
-The narrative follows Sarah and Marcus through neural/graph metaphors for leadership behaviour; citations in `[...]` syntax are wired to hover-tooltips and jump to `<footer .bibliography>`.
+The narrative follows Sarah and Marcus through neural/graph metaphors for leadership behaviour. Citations in `[...]` syntax are wired to hover-tooltips and jump to `<footer .bibliography>`. Distinguish research findings from the story's metaphors and toy-model assumptions.
 
 **Analytics**: GoatCounter script placeholder lives at the bottom of `index.html`. Replace `YOUR-SITE` with the account code after signing up at goatcounter.com. The local `window.eventLayer` continues to fire regardless.
 

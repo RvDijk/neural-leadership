@@ -1,306 +1,175 @@
-/* ──────────────────────────────────────────────────────────────────
-   story.js — Thin boot. Wires citations, TOC, static-DOM handlers,
-   lazy-loads per-scene modules from ./scenes/.
-   Scene implementations live in ./scenes/<name>.js
-   Shared helpers (el, clamp, onceVisible, rng, lazyBuild) live in ./lib.js
-   ────────────────────────────────────────────────────────────────── */
+import { lazyBuild, clamp } from './lib.js';
+import { createModel } from './model.js';
+import { mountMiniMap } from './scenes/minimap.js';
 
-import { clamp, onceVisible, lazyBuild } from './lib.js';
-
-/* ────────────── Register Houdini paint worklet ────────────── */
 if ('paintWorklet' in CSS) {
-  CSS.paintWorklet.addModule('emergence-worklet.js').catch(() => { /* ignore */ });
+  CSS.paintWorklet.addModule('emergence-worklet.js').catch(() => {});
 }
 
-/* ────────────── Service worker (offline + fast repeat-visit) ────────────── */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* ignore */ });
+    navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Service worker registration failed:', error));
   });
 }
 
-/* ────────────── Citations ────────────── */
 const CITES = {
-  hebb1949:    'Hebb, D. O. (1949). The Organization of Behavior. Wiley.',
-  'bi-poo1998':'Bi & Poo (1998). Spike-timing-dependent synaptic plasticity. J. Neuroscience, 18(24).',
-  ebb1885:     'Ebbinghaus, H. (1885). Über das Gedächtnis. — origin of the exponential forgetting curve.',
-  rosen1958:   'Rosenblatt, F. (1958). The perceptron — Σwx > θ ⇒ fire.',
-  pentland2014:'Pentland, A. (2014). Social Physics. — sociometric prediction of team performance.',
-  riz1996:     'Rizzolatti et al. (1996). Premotor mirror neurons fire on observation as on action.',
-  hatfield1993:'Hatfield, Cacioppo & Rapson (1993). Emotional Contagion.',
-  gottman1999: 'Gottman & Silver (1999). 5:1 ratio of positive to negative interactions.',
-  cross2004:   'Cross & Parker (2004). The Hidden Power of Social Networks.',
-  jackson2019: 'Jackson (2019). The Human Network. — network position drives influence.',
-  strogatz2018:'Strogatz (2018). Nonlinear Dynamics and Chaos. — attractor basins & phase transitions.',
-  march1991:   'March (1991). Exploration and exploitation in organizational learning.',
-  eurich2017:  'Eurich (2017). Insight. — 95% believe they’re self-aware; 10–15% are.',
-  granovetter1973:  'Granovetter (1973). The Strength of Weak Ties. Weak connections span different information worlds; strong ties cluster in the same one.',
-  barabasi1999:     'Barabasi & Albert (1999). Emergence of scaling in random networks. Preferential attachment: new nodes connect proportional to existing degree — hubs form inevitably unless actively countered.',
-  eigenvalue:  'Eigenvector centrality: your influence score is proportional to the influence scores of your neighbors. A star-topology leader pools this score at one node — remove that node and the score collapses. A leader who co-develops others distributes centrality across the mesh. The network’s resilience is proportional to how well the eigenvalue is spread.',
+  dayan2001: 'Dayan & Abbott (2001). Theoretical Neuroscience: Computational and Mathematical Modeling of Neural Systems. MIT Press.',
+  hebb1949: 'Hebb, D. O. (1949). The Organization of Behavior. Wiley.',
+  'bi-poo1998': 'Bi & Poo (1998). Synaptic modifications in cultured hippocampal neurons: dependence on spike timing, synaptic strength, and postsynaptic cell type. Journal of Neuroscience, 18(24).',
+  baumeister2001: 'Baumeister et al. (2001). Bad is stronger than good. Review of General Psychology, 5(4).',
+  gottman1999: 'Gottman & Silver (1999). The Seven Principles for Making Marriage Work. The often-quoted ratio is not a universal team threshold.',
+  frantz2005: 'Frantz & Bennigson (2005). Better late than early: the influence of timing on apology effectiveness. Journal of Experimental Social Psychology, 41(2).',
+  detert2011: 'Detert & Edmondson (2011). Implicit voice theories. Academy of Management Journal, 54(3).',
+  edmondson1999: 'Edmondson (1999). Psychological safety and learning behavior in work teams. Administrative Science Quarterly, 44(2).',
+  barsade2002: 'Barsade (2002). The ripple effect: emotional contagion and its influence on group behavior. Administrative Science Quarterly, 47(4).',
+  sy2005: 'Sy, Côté & Saavedra (2005). The contagious leader. Journal of Applied Psychology, 90(2).',
+  granovetter1978: 'Granovetter (1978). Threshold models of collective behavior. American Journal of Sociology, 83(6).',
+  centola2007: 'Centola & Macy (2007). Complex contagions and the weakness of long ties. American Journal of Sociology, 113(3).',
+  morrison2000: 'Morrison & Milliken (2000). Organizational silence. Academy of Management Review, 25(4).',
+  strogatz2018: 'Strogatz (2018). Nonlinear Dynamics and Chaos, 2nd edition. CRC Press.',
+  srivastava2014: 'Srivastava et al. (2014). Dropout: a simple way to prevent neural networks from overfitting. Journal of Machine Learning Research, 15.',
+  burt2004: 'Burt (2004). Structural holes and good ideas. American Journal of Sociology, 110(2).',
+  bengio1994: 'Bengio, Simard & Frasconi (1994). Learning long-term dependencies with gradient descent is difficult. IEEE Transactions on Neural Networks, 5(2).',
+  he2016: 'He et al. (2016). Deep residual learning for image recognition. Proceedings of CVPR.',
+  vaswani2017: 'Vaswani et al. (2017). Attention is all you need. Advances in Neural Information Processing Systems, 30.',
+  ocasio1997: 'Ocasio (1997). Towards an attention-based view of the firm. Strategic Management Journal, 18(S1).',
+  simon1947: 'Simon (1947). Administrative Behavior. Macmillan.',
+  granovetter1973: 'Granovetter (1973). The strength of weak ties. American Journal of Sociology, 78(6).',
+  rajkumar2022: 'Rajkumar et al. (2022). A causal test of the strength of weak ties. Science, 377(6612).',
+  hoobler2006: 'Hoobler & Brass (2006). Abusive supervision and family undermining as displaced aggression. Journal of Applied Psychology, 91(5).',
+  mawritz2012: 'Mawritz et al. (2012). A trickle-down model of abusive supervision. Personnel Psychology, 65(2).',
+  vazire2010: 'Vazire (2010). Who knows what about a person? The self–other knowledge asymmetry model. Journal of Personality and Social Psychology, 98(2).',
+  isaacson2011: 'Isaacson & Scanziani (2011). How inhibition shapes cortical activity. Neuron, 72(2).',
+  detert2007: 'Detert & Burris (2007). Leadership behavior and employee voice: is the door really open? Academy of Management Journal, 50(4).',
+  janis1972: 'Janis (1972). Victims of Groupthink. Houghton Mifflin.',
+  bandura1977: 'Bandura (1977). Social Learning Theory. Prentice Hall.',
+  felps2006: 'Felps, Mitchell & Byington (2006). How, when, and why bad apples spoil the barrel. Research in Organizational Behavior, 27.',
+  lecun1990: 'LeCun, Denker & Solla (1990). Optimal brain damage. NIPS 2. Pruning removes low-importance weights; separating people may remove something needed.',
+  huckman2009: 'Huckman, Staats & Upton (2009). Team familiarity, role experience, and performance. Management Science, 55(1).',
+  mccloskey1989: 'McCloskey & Cohen (1989). Catastrophic interference in connectionist networks. Psychology of Learning and Motivation, 24.',
 };
 
 function wireCitations() {
   const tip = document.getElementById('cite-tooltip');
-  const show = (cite, x, y) => {
-    if (!cite || !CITES[cite]) return;
-    tip.textContent = CITES[cite];
-    tip.hidden = false;
-    const r = tip.getBoundingClientRect();
-    tip.style.left = clamp(x + 12, 8, window.innerWidth  - r.width  - 8) + 'px';
-    tip.style.top  = clamp(y + 12, 8, window.innerHeight - r.height - 8) + 'px';
-  };
-  document.querySelectorAll('.cite-inline').forEach(c => {
-    const src = CITES[c.dataset.cite] || '';
-    c.setAttribute('role', 'button');
-    c.setAttribute('tabindex', '0');
-    c.setAttribute('aria-label', `Citation: ${src} — activate to jump to bibliography entry.`);
-    c.setAttribute('aria-describedby', 'cite-tooltip');
-    c.addEventListener('mouseenter', e => show(c.dataset.cite, e.clientX, e.clientY));
-    c.addEventListener('mousemove',  e => show(c.dataset.cite, e.clientX, e.clientY));
-    c.addEventListener('mouseleave', () => { tip.hidden = true; });
-    c.addEventListener('focus', () => {
-      const r = c.getBoundingClientRect();
-      show(c.dataset.cite, r.left, r.bottom);
+  document.querySelectorAll('.cite-inline').forEach(cite => {
+    const source = CITES[cite.dataset.cite];
+    if (!source) return;
+    cite.setAttribute('role', 'button');
+    cite.setAttribute('tabindex', '0');
+    cite.setAttribute('aria-label', `Citation: ${source}. Activate to jump to bibliography entry.`);
+    cite.setAttribute('aria-describedby', 'cite-tooltip');
+    const show = (x, y) => {
+      tip.textContent = source;
+      tip.hidden = false;
+      const rect = tip.getBoundingClientRect();
+      tip.style.left = `${clamp(x + 12, 8, window.innerWidth - rect.width - 8)}px`;
+      tip.style.top = `${clamp(y + 12, 8, window.innerHeight - rect.height - 8)}px`;
+    };
+    cite.addEventListener('mouseenter', event => show(event.clientX, event.clientY));
+    cite.addEventListener('mousemove', event => show(event.clientX, event.clientY));
+    cite.addEventListener('mouseleave', () => { tip.hidden = true; });
+    cite.addEventListener('focus', () => {
+      const rect = cite.getBoundingClientRect();
+      show(rect.left, rect.bottom);
     });
-    c.addEventListener('blur', () => { tip.hidden = true; });
+    cite.addEventListener('blur', () => { tip.hidden = true; });
     const jump = () => {
-      const target = document.getElementById('ref-' + c.dataset.cite);
+      const target = document.getElementById(`ref-${cite.dataset.cite}`);
       if (!target) return;
-      const details = target.closest('details');
-      if (details) details.open = true;
+      target.closest('details')?.setAttribute('open', '');
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       target.classList.add('highlight');
-      setTimeout(() => target.classList.remove('highlight'), 3000);
+      window.setTimeout(() => target.classList.remove('highlight'), 3000);
     };
-    c.addEventListener('click', jump);
-    c.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(); }
+    cite.addEventListener('click', jump);
+    cite.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        jump();
+      }
     });
   });
 }
 
-/* ────────────── TOC ────────────── */
 function wireTOC() {
   const toggle = document.querySelector('.toc__toggle');
   const list = document.getElementById('toc-list');
   if (!toggle || !list) return;
   toggle.addEventListener('click', () => {
-    const open = toggle.getAttribute('aria-expanded') === 'true';
-    toggle.setAttribute('aria-expanded', String(!open));
+    toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
   });
-  document.addEventListener('click', e => {
-    if (!e.target.closest('.toc')) toggle.setAttribute('aria-expanded', 'false');
+  document.addEventListener('click', event => {
+    if (event.target instanceof Element && !event.target.closest('.toc')) {
+      toggle.setAttribute('aria-expanded', 'false');
+    }
   });
-
   const links = [...list.querySelectorAll('a')];
-  const map = new Map();
-  links.forEach(a => {
-    const id = a.getAttribute('href').slice(1);
-    const sec = document.getElementById(id);
-    if (sec) map.set(sec, a);
-  });
-  const obs = new IntersectionObserver(entries => {
-    entries.forEach(e => {
-      const link = map.get(e.target);
-      if (!link) return;
-      if (e.isIntersecting && e.intersectionRatio > 0.45) {
-        links.forEach(l => l.classList.remove('active'));
-        link.classList.add('active');
-      }
-    });
-  }, { threshold: [0.45, 0.7] });
-  map.forEach((_, s) => obs.observe(s));
+  const sections = links.map(link => ({
+    link,
+    section: document.getElementById(link.getAttribute('href').slice(1)),
+  })).filter(item => item.section);
+  if (!('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    const visible = entries.filter(entry => entry.isIntersecting)
+      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (!visible) return;
+    links.forEach(link => link.classList.toggle(
+      'active',
+      link.getAttribute('href') === `#${visible.target.id}`,
+    ));
+  }, { threshold: [0.2, 0.45, 0.7] });
+  sections.forEach(({ section }) => observer.observe(section));
 }
 
-/* ────────────── Decay (Act IV — static SVG, click to reinforce) ────────────── */
-function wireDecay() {
-  const sec = document.querySelector('.scene--decay');
-  if (!sec) return;
-  sec.querySelectorAll('.curve').forEach(c => {
-    c.style.cursor = 'pointer';
-    c.addEventListener('click', () => {
-      c.style.transition = 'stroke-dashoffset 0s';
-      c.style.strokeDashoffset = '1';
-      requestAnimationFrame(() => {
-        c.style.transition = 'stroke-dashoffset 1.5s var(--ease-decay)';
-        c.style.strokeDashoffset = '0';
-      });
-    });
-  });
-}
+const model = createModel();
+const miniMap = mountMiniMap(document.getElementById('network-minimap'), model);
+import('./scenes/story-views.js').then(({ buildStoryViews }) => {
+  buildStoryViews(model, miniMap);
+}).catch(error => console.error('Unable to build story scenes:', error));
+lazyBuild('#sketch-stage', () => {
+  import('./scenes/sketch.js').then(module => module.default())
+    .catch(error => console.error('Unable to build the sketch scene:', error));
+});
 
-/* ────────────── Ratio scale (Act VIII — static DOM, button-driven) ────────────── */
-function wireRatio() {
-  const pos = document.getElementById('pos-tokens');
-  const neg = document.getElementById('neg-tokens');
-  const beam = document.getElementById('beam');
-  const ratioNum = document.getElementById('ratio-num');
-  const ratioState = document.getElementById('ratio-state');
-  if (!pos || !neg || !beam) return;
-
-  let nPos = 5, nNeg = 1;
-  function render() {
-    pos.innerHTML = ''; neg.innerHTML = '';
-    for (let i = 0; i < nPos; i++) {
-      const s = document.createElement('span');
-      s.className = 't';
-      pos.appendChild(s);
-    }
-    for (let i = 0; i < nNeg; i++) {
-      const s = document.createElement('span');
-      s.className = 't t--neg';
-      neg.appendChild(s);
-    }
-    const moment = nNeg * 5 - nPos;
-    const tilt = clamp(moment * 2.5, -25, 25);
-    beam.style.setProperty('--scale-tilt', `${tilt}deg`);
-
-    const r = nNeg === 0 ? Infinity : nPos / nNeg;
-    ratioNum.textContent = nNeg === 0 ? '∞' : `${r.toFixed(1)} : 1`;
-    let state, klass;
-    if (r >= 5) { state = 'healthy';  klass = 'healthy'; }
-    else if (r >= 3) { state = 'tipping'; klass = 'tipping'; }
-    else { state = 'failed'; klass = 'failed'; }
-    ratioState.textContent = state;
-    ratioState.className = klass;
-  }
-  render();
-
-  document.querySelectorAll('[data-act]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const act = btn.dataset.act;
-      if (act === 'add-pos') nPos = Math.min(20, nPos + 1);
-      if (act === 'sub-pos') nPos = Math.max(0,  nPos - 1);
-      if (act === 'add-neg') nNeg = Math.min(8,  nNeg + 1);
-      if (act === 'sub-neg') nNeg = Math.max(0,  nNeg - 1);
-      render();
-    });
-  });
-}
-
-/* ────────────── Attractor (Act XI — lazy Three.js mount) ────────────── */
-function wireAttractor() {
-  const host = document.getElementById('attractor-stage');
-  if (!host) return;
-  onceVisible(host, async () => {
-    const { mountAttractor } = await import('./attractor.js');
-    mountAttractor(host);
-  }, 0.3);
-}
-
-/* ════════════════════════════════════════════════════════════════ */
-/* Boot                                                              */
-/* ════════════════════════════════════════════════════════════════ */
 wireCitations();
 wireTOC();
-wireDecay();
-wireRatio();
-wireAttractor();
 
-// Each scene is a separate ESM module under ./scenes/. lazyBuild fires when
-// the stage element approaches the viewport; dynamic import keeps initial
-// bundle small and parse-time cheap.
-const scene = (path) => () => import(path).then(m => m.default());
+const wordCount = (document.body.innerText || '').trim().split(/\s+/).filter(Boolean).length;
+const readTime = document.getElementById('read-time');
+if (readTime) readTime.textContent = `≈ ${Math.max(1, Math.round(wordCount / 200))} min read`;
 
-lazyBuild('#stdp-stage',          scene('./scenes/stdp.js'));
-lazyBuild('#sum-stage',           scene('./scenes/summation.js'));
-lazyBuild('#cascade-stage',       scene('./scenes/cascade.js'));
-lazyBuild('#mirror-neuron-stage', scene('./scenes/mirror-neurons.js'));
-lazyBuild('#refractory-stage',    scene('./scenes/refractory.js'));
-lazyBuild('#cut-stage',           scene('./scenes/cut-vertex.js'));
-lazyBuild('#empower-stage',       scene('./scenes/empower.js'));
-lazyBuild('#futures-stage',       scene('./scenes/futures.js'));
-lazyBuild('#mirror-stage',        scene('./scenes/mirror.js'));
-lazyBuild('#weakties-stage',      scene('./scenes/weakties.js'));
-lazyBuild('#pref-stage',          scene('./scenes/pref-attach.js'));
-lazyBuild('#nodehealth-stage',    scene('./scenes/node-health.js'));
-lazyBuild('#sketch-stage',        scene('./scenes/sketch.js'));
-
-/* ────────────── Metadata, read-time, progress, analytics ────────────── */
-function enhanceMetadata() {
-  try {
-    const title = document.querySelector('.title__inner h1')?.innerText || document.title;
-    const desc = document.querySelector('meta[name="description"]').getAttribute('content');
-    document.title = title.split('\n')[0];
-    const set = (sel, val) => {
-      const m = document.querySelector(sel);
-      if (m) m.setAttribute('content', val);
-      else {
-        const el = document.createElement('meta');
-        if (sel.startsWith('meta[name')) {
-          const name = sel.match(/name=\"([^\"]+)\"/)[1]; el.setAttribute('name', name);
-        } else if (sel.startsWith('meta[property')) {
-          const prop = sel.match(/property=\"([^\"]+)\"/)[1]; el.setAttribute('property', prop);
-        }
-        el.setAttribute('content', val);
-        document.head.appendChild(el);
-      }
-    };
-    set('meta[property="og:title"]', title);
-    set('meta[property="og:description"]', desc);
-    const provided = document.querySelector('meta[name="og-image"]');
-    if (!provided) set('meta[property="og:image"]', '/story/banner.png');
-  } catch (e) { console.warn(e); }
+function pushEvent(name, props = {}) {
+  window.eventLayer = window.eventLayer || {
+    events: [],
+    push(event) { this.events.push(event); },
+  };
+  window.eventLayer.push({ name, props, ts: Date.now() });
 }
 
-function computeReadTime() {
-  const txt = document.body.innerText || '';
-  const words = txt.trim().split(/\s+/).filter(Boolean).length;
-  const minutes = Math.max(1, Math.round(words / 200));
-  const el = document.getElementById('read-time');
-  if (el) el.textContent = `≈ ${minutes} min read`;
-  return minutes;
-}
-
-function initProgressAndScrollDepth() {
-  const bar = document.getElementById('progress-bar');
-  if (!bar) return;
+const progressBar = document.getElementById('progress-bar');
+if (progressBar) {
   const thresholds = [25, 50, 75, 100];
   const fired = new Set();
-  const onScroll = () => {
-    const doc = document.documentElement;
-    const total = doc.scrollHeight - window.innerHeight;
-    const pct = total > 0 ? Math.min(100, Math.round(window.scrollY / total * 100)) : 100;
-    bar.style.width = pct + '%';
-    thresholds.forEach(t => {
-      if (pct >= t && !fired.has(t)) {
-        fired.add(t);
-        pushEvent({ name: 'scroll_depth', props: { depth: t } });
+  const updateProgress = () => {
+    const total = document.documentElement.scrollHeight - window.innerHeight;
+    const percent = total > 0 ? Math.min(100, Math.round(window.scrollY / total * 100)) : 100;
+    progressBar.style.width = `${percent}%`;
+    thresholds.forEach(threshold => {
+      if (percent >= threshold && !fired.has(threshold)) {
+        fired.add(threshold);
+        pushEvent('scroll_depth', { depth: threshold });
       }
     });
   };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
 }
 
-window.eventLayer = window.eventLayer || {
-  events: [],
-  push(obj) { this.events.push(obj); console.log('eventLayer push', obj); },
-};
-function pushEvent(ev) {
-  try {
-    const payload = { name: ev.name, props: ev.props || {}, ts: Date.now() };
-    window.eventLayer.push(payload);
-  } catch (e) { console.warn(e); }
-}
-
-function captureOutboundLinks() {
-  document.addEventListener('click', e => {
-    const a = e.target.closest && e.target.closest('a');
-    if (!a || !a.href) return;
-    try {
-      const url = new URL(a.href, location.href);
-      if (url.hostname !== location.hostname) {
-        pushEvent({ name: 'outbound_link_click', props: { href: a.href } });
-      }
-    } catch (err) { /* ignore */ }
-  });
-}
-
-try {
-  enhanceMetadata();
-  computeReadTime();
-  initProgressAndScrollDepth();
-  captureOutboundLinks();
-  pushEvent({ name: 'page_view', props: { path: location.pathname } });
-} catch (e) { console.warn(e); }
+document.addEventListener('click', event => {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest('a');
+  if (!link?.href) return;
+  const url = new URL(link.href, location.href);
+  if (url.hostname !== location.hostname) pushEvent('outbound_link_click', { href: link.href });
+});
+pushEvent('page_view', { path: location.pathname });
